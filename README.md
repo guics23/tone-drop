@@ -19,7 +19,7 @@ two octaves so clusters can cross an octave; any octave counts as correct.
   **leftmost** note goes.
 - Tap the same column again to drop it immediately (time bonus).
 - Tap a falling note to hear it again.
-- Keyboard: `←` `→` move, `↓` drop, `Space` replay, `P` pause.
+- Keyboard: `←` `→` move, `↓` drop, `R` replay, `Space` or `P` pause.
 - While paused, tap the bottom row to hear any note against the drone.
 
 A correct landing turns green and plays again. A miss plays your placement (red)
@@ -28,7 +28,7 @@ Misses don't pile up; they just disappear.
 
 On phones, play in landscape.
 
-## Levels
+## Melody levels
 
 | Level | Content | Correct answers to advance |
 |---|---|---|
@@ -40,6 +40,35 @@ On phones, play in landscape.
 
 Any level can be chosen from the menu. Advancing a level changes the key.
 
+## Chord mode
+
+A separate track, chosen from the menu (melody levels don't lead into it). A chord falls
+with all its notes sounding together; place it so its notes land on the right degrees,
+leftmost note on the column you tap. After it lands you see its name in the key, e.g.
+`ii7`, `V7`, `VI7 (V7/ii)`, `♭VII7 (backdoor)`. On a miss you also see the chord you placed
+(e.g. `III7`), and hear both.
+
+Each key is established with a I–IV–V7–I cadence; press **Cadence** (or `K`) to hear it
+again. Instead of the drone, a slow swing groove keeps 1 in the ear: a bass on 1 (two-feel,
+beats 1 and 3), a swung ride and a hi-hat on 2 and 4, all unpitched except the bass. Tapping a falling chord plays it as an
+arpeggio, then together. Symmetric chords (°7) count as correct anywhere they fit.
+
+| Level | Chords | Correct answers to advance |
+|---|---|---|
+| 1. Diatonic triads | I ii iii IV V vi vii° | 20 |
+| 2. Diatonic sevenths | I∆7 ii7 iii7 IV∆7 V7 vi7 viiø7 | 20 |
+| 3. Secondary dominants | V7/ii, V7/iii, V7/IV, V7/V, V7/vi + diatonic sevenths | 20 |
+| 4. Borrowed & substitutes | iv7, ♭VII7, ♭VI∆7, ♭III∆7, ♭II7, ♭VI7, ♯ivø7, ♯i°7 + diatonic sevenths | 25 |
+| 5. Shells | 3rd + 7th (3–7 or 7–3) over the root: diatonic sevenths and secondary dominants | 20 |
+| 6. Rootless voicings | A/B forms over the root: ii9, V13, I∆9, I6/9… | 20 |
+| 7. Altered & substitute dominants | 7♭9♭13 into minor chords (V7/ii, V7/iii, V7/vi), subV7, backdoor | 20 |
+| 8. Free play: voicings | Every chord, as a shell or a rootless voicing | — |
+
+From level 5 on, chords come as jazz piano voicings, the way you'd hear them on a record.
+The voicing is what you place; its root is played separately by the bass, at least an octave
+below, and while a voiced chord is falling the groove's bass plays that root instead of 1.
+Labels name the voicing too, e.g. `ii9 · rootless A`, `VI7♭9♭13 (V7/ii) · rootless B`.
+
 ## Details
 
 - **Drone:** pure sine tones on octaves of 1 only, with a soft rhythmic pulse on 1,
@@ -47,8 +76,8 @@ Any level can be chosen from the menu. Advancing a level changes the key.
 - **Key changes:** a new random key every 10 pieces (`KEY_EVERY`), at each level-up,
   or with the *New key* button.
 - **Speed:** pieces fall faster as your streak grows; a miss resets it.
-- **Weak spots:** an error rate per scale degree is stored in `localStorage`, and
-  notes you miss more often are picked more often.
+- **Weak spots:** an error rate per scale degree (and per chord, in chord mode) is stored
+  in `localStorage`, and the ones you miss more often are picked more often.
 
 ## Running
 

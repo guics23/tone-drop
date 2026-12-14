@@ -41,12 +41,13 @@
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
   .overlay {
-    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    position: absolute; inset: 0; display: flex;
     background: rgba(10, 12, 26, .92); z-index: 10; padding: 16px; overflow: auto;
   }
-  .card { max-width: 720px; width: 100%; }
+  .card { max-width: 720px; width: 100%; margin: auto; }  /* margin:auto centers without clipping when it overflows */
   .card h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: .02em; }
   .card p { color: var(--muted); margin: 6px 0; line-height: 1.45; font-size: 14px; }
+  .card h2 { margin: 18px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
   .levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin: 14px 0 6px; }
   .levels button { text-align: left; padding: 10px 12px; }
   .levels button b { display: block; font-size: 15px; }
@@ -78,10 +79,11 @@
     <div class="stat"><small>Score</small><b id="score">0</b></div>
     <div class="stat"><small>Streak</small><b id="streak">0</b></div>
     <div class="spacer"></div>
-    <button id="replayBtn" title="Replay (Space)">♪ Replay</button>
-    <label>Drone <input id="droneVol" type="range" min="0" max="1" step="0.01" value="0.6"></label>
+    <button id="replayBtn" title="Replay (R)">♪ Replay</button>
+    <button id="cadBtn" class="hidden" title="Play a I–IV–V7–I cadence in the current key (K)">Cadence</button>
+    <label><span id="droneLabel">Drone</span> <input id="droneVol" type="range" min="0" max="1" step="0.01" value="0.6"></label>
     <button id="keyBtn" title="New random key">New key</button>
-    <button id="pauseBtn" title="Pause (P)">Pause</button>
+    <button id="pauseBtn" title="Pause (Space or P)">Pause</button>
     <button id="menuBtn">Menu</button>
   </div>
   <div id="stage">
@@ -94,8 +96,16 @@
            Tap the column where each one belongs on the tonal map at the bottom. For a cluster, tap where its
            <b>leftmost</b> note goes. Any octave counts.</p>
         <p>Tap a falling note to hear it again. Tap its column a second time to drop it right away (more points).
-           Keys: ← → move, ↓ drop, Space replay, P pause.</p>
-        <div class="levels" id="levelList"></div>
+           Keys: ← → move, ↓ drop, R replay, Space or P pause.</p>
+        <h2>Melody</h2>
+        <div class="levels" id="melodyList"></div>
+        <h2>Chords</h2>
+        <p>A chord falls with all its notes sounding together. Place it so its notes land on the right degrees;
+           then you see its name in the key (ii7, V7, ♭VII7…). Each key is set with a I–IV–V7–I cadence:
+           press <b>Cadence</b> (or K) to hear it again. Tapping a falling chord plays it as an arpeggio, then together.
+           From level 5 on, chords come as jazz piano voicings (shells, rootless A/B forms) with the root played
+           low by the bass: you place only the voicing.</p>
+        <div class="levels" id="chordList"></div>
         <p style="font-size:12px">Headphones help: the drone is low. While paused, tap the bottom row to hear any note against the drone.</p>
       </div>
     </div>
@@ -116,7 +126,7 @@ const isDia = d => DIATONIC.includes(((d % 12) + 12) % 12);
 const NCOLS = 25;          // two octaves, 1 up to the top 1
 const MAX_SPAN = 9;        // widest cluster, in semitones
 
-const LEVELS = [
+const MELODY_LEVELS = [
   { name: 'Major scale',          desc: 'Single notes from the major scale',     pool: DIATONIC, sizes: [1],       goal: 20, fall: 8 },
   { name: 'Major scale clusters', desc: '2–3 note clusters, major scale only',   pool: DIATONIC, sizes: [2, 2, 3], goal: 10, fall: 9 },
   { name: 'All twelve notes',     desc: 'Single notes, chromatic ones included', pool: ALL,      sizes: [1],       goal: 25, fall: 8, chromBoost: 1.6 },
@@ -124,15 +134,85 @@ const LEVELS = [
   { name: 'Free play',            desc: 'Anything goes, up to 4 notes',          pool: ALL,      sizes: [1, 1, 2, 2, 3, 4], goal: Infinity, fall: 8 },
 ];
 
+// ---------- Chords ----------
+const QUAL = {
+  maj:  { iv: [0, 4, 7],     lower: false, sfx: '' },
+  min:  { iv: [0, 3, 7],     lower: true,  sfx: '' },
+  dim:  { iv: [0, 3, 6],     lower: true,  sfx: '°' },
+  maj7: { iv: [0, 4, 7, 11], lower: false, sfx: '∆7' },
+  dom7: { iv: [0, 4, 7, 10], lower: false, sfx: '7' },
+  min7: { iv: [0, 3, 7, 10], lower: true,  sfx: '7' },
+  hdim: { iv: [0, 3, 6, 10], lower: true,  sfx: 'ø7' },
+  dim7: { iv: [0, 3, 6, 9],  lower: true,  sfx: '°7' },
+};
+const ROMAN = ['I', '♭II', 'II', '♭III', 'III', 'IV', '♯IV', 'V', '♭VI', 'VI', '♭VII', 'VII'];
+function chordName(root, q, sfx) {
+  const Q = QUAL[q];
+  let r = ROMAN[root];
+  if (Q.lower) r = r.replace(/[IV]+/, m => m.toLowerCase());
+  return r + (sfx ?? Q.sfx);
+}
+// root degree (semitones above 1), quality, optional function, optional name override
+const C = (root, q, fn, name) => ({ root, q, id: root + q, name: name || chordName(root, q), fn: fn || '' });
+const TRIADS    = [C(0, 'maj'), C(2, 'min'), C(4, 'min'), C(5, 'maj'), C(7, 'maj'), C(9, 'min'), C(11, 'dim')];
+const SEVENTHS  = [C(0, 'maj7'), C(2, 'min7'), C(4, 'min7'), C(5, 'maj7'), C(7, 'dom7'), C(9, 'min7'), C(11, 'hdim')];
+const SECONDARY = [C(9, 'dom7', 'V7/ii'), C(11, 'dom7', 'V7/iii'), C(0, 'dom7', 'V7/IV'), C(2, 'dom7', 'V7/V'), C(4, 'dom7', 'V7/vi')];
+const BORROWED  = [C(5, 'min7', 'minor iv'), C(10, 'dom7', 'backdoor'), C(8, 'maj7', 'borrowed'), C(3, 'maj7', 'borrowed'),
+                   C(1, 'dom7', 'subV7'), C(8, 'dom7', 'subV7/V'), C(6, 'hdim'), C(1, 'dim7', 'passing', '♯i°7')];
+
+const SUBS = [C(1, 'dom7', 'subV7'), C(8, 'dom7', 'subV7/V'), C(10, 'dom7', 'backdoor')];
+
+// Jazz piano voicings: [chord suffix, voicing name, semitones above the root, ascending].
+// The root itself is played separately, low, by the bass.
+const SHELLS = {
+  maj7: [['∆7', 'shell 3–7', [4, 11]], ['∆7', 'shell 7–3', [11, 16]]],
+  min7: [['7', 'shell 3–7', [3, 10]],  ['7', 'shell 7–3', [10, 15]]],
+  dom7: [['7', 'shell 3–7', [4, 10]],  ['7', 'shell 7–3', [10, 16]]],
+  hdim: [['ø7', 'shell 3–♭5–7', [3, 6, 10]], ['ø7', 'shell 7–3–♭5', [10, 15, 18]]],
+  dim7: [['°7', 'shell', [3, 6, 9]]],
+};
+const ROOTLESS = {
+  maj7: [['∆9', 'rootless A', [4, 7, 11, 14]], ['∆9', 'rootless B', [11, 14, 16, 19]],
+         ['6/9', 'rootless A', [4, 7, 9, 14]],  ['6/9', 'rootless B', [9, 14, 16, 19]]],
+  min7: [['9', 'rootless A', [3, 7, 10, 14]],  ['9', 'rootless B', [10, 14, 15, 19]]],
+  dom7: [['13', 'rootless A', [4, 9, 10, 14]], ['13', 'rootless B', [10, 14, 16, 21]]],
+  hdim: [['ø7', 'A form', [3, 6, 10, 12]],     ['ø7', 'B form', [10, 12, 15, 18]]],
+  dim7: [['°7', 'close', [3, 6, 9, 12]]],
+};
+// iii7 has no diatonic 9th: voice it with the root on top instead
+const ROOTLESS_III = [['7', 'A form', [3, 7, 10, 12]], ['7', 'B form', [10, 12, 15, 19]]];
+// dominants resolving to minor chords take ♭9 and ♭13
+const ALTERED = [['7♭9♭13', 'rootless A', [4, 8, 10, 13]], ['7♭9♭13', 'rootless B', [10, 13, 16, 20]]];
+const TO_MINOR = ['V7/ii', 'V7/iii', 'V7/vi'];
+function voicingsFor(ch, style) {
+  if (style === 'shell') return SHELLS[ch.q];
+  if (ch.q === 'dom7' && TO_MINOR.includes(ch.fn)) return ALTERED;
+  if (ch.q === 'min7' && ch.root === 4) return ROOTLESS_III;
+  return ROOTLESS[ch.q];
+}
+
+const CHORD_LEVELS = [
+  { name: 'Diatonic triads',        desc: 'I ii iii IV V vi vii°',                     chords: TRIADS,   goal: 20, fall: 9 },
+  { name: 'Diatonic sevenths',      desc: 'I∆7 ii7 iii7 IV∆7 V7 vi7 viiø7',            chords: SEVENTHS, goal: 20, fall: 10 },
+  { name: 'Secondary dominants',    desc: 'V7/ii, V7/V… mixed with diatonic sevenths', chords: [...SEVENTHS, ...SECONDARY], boost: SECONDARY, goal: 20, fall: 10 },
+  { name: 'Borrowed & substitutes', desc: 'iv7, ♭VII7, ♭VI∆7, subV7, passing °7…',     chords: [...SEVENTHS, ...BORROWED],  boost: BORROWED,  goal: 25, fall: 10 },
+  { name: 'Shells',                 desc: '3rd + 7th over the root: diatonic sevenths and secondary dominants', chords: [...SEVENTHS, ...SECONDARY], voicing: 'shell', goal: 20, fall: 10 },
+  { name: 'Rootless voicings',      desc: 'A/B forms over the root: ii9, V13, I∆9, I6/9…', chords: SEVENTHS, voicing: 'rootless', goal: 20, fall: 11 },
+  { name: 'Altered & substitute dominants', desc: '7♭9♭13 into minor chords, subV7, backdoor…', chords: [...SEVENTHS, ...SECONDARY, ...SUBS], boost: [...SECONDARY, ...SUBS], voicing: 'rootless', goal: 20, fall: 11 },
+  { name: 'Free play: voicings',    desc: 'Every chord, as a shell or a rootless voicing', chords: [...SEVENTHS, ...SECONDARY, ...BORROWED], voicing: 'any', goal: Infinity, fall: 11 },
+];
+const TRACKS = { melody: MELODY_LEVELS, chords: CHORD_LEVELS };
+
 // ---------- Stats (weak-spot weighting) ----------
 const STORE = 'toneDrop.v1';
 let stats;
 try { stats = JSON.parse(localStorage.getItem(STORE)); } catch (e) { stats = null; }
 if (!stats || !Array.isArray(stats.err) || stats.err.length !== 12) stats = { err: Array(12).fill(0.3), conf: {}, best: 0 };
+if (!stats.chordErr) stats.chordErr = {};
 const saveStats = () => { try { localStorage.setItem(STORE, JSON.stringify(stats)); } catch (e) {} };
 
 // ---------- Audio ----------
-let ac = null, master, droneBus, notesBus, pad = null;
+let ac = null, master, droneBus, notesBus, pad = null, noiseBuf = null;
 let droneVol = 0.6;
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -148,6 +228,9 @@ function initAudio() {
   const conv = ac.createConvolver(); conv.buffer = makeImpulse(2.4);
   const wet = ac.createGain(); wet.gain.value = 0.22;
   notesBus.connect(conv); conv.connect(wet); wet.connect(master);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const nd = noiseBuf.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
   setInterval(schedulePulse, 25);
 }
 
@@ -188,17 +271,36 @@ function stopDrone() {
   pad = null;
 }
 
-// Rhythmic pulse on the tonic: eighth notes, [semitones above drone, velocity]
+// Rhythmic backing on the tonic.
+// 'straight' (melody track, over the drone): eighth notes, [semitones above 1, velocity]
 const BPM = 76;
 const PATTERN = [[0, 1], null, null, [0, 0.55], [12, 0.3], null, [0, 0.7], [12, 0.18]];
-let pulseOn = false, nextStep = 0, step = 0;
+// 'swing' (chord track, no drone): slow two-feel bass on 1, swung ride, hi-hat on 2 and 4.
+// One bar = 12 triplet eighths; beats fall on steps 0, 3, 6, 9.
+const SWING_BPM = 92;
+const RIDE  = { 0: 0.05, 3: 0.065, 5: 0.035, 6: 0.05, 9: 0.065, 11: 0.035 };
+const CHICK = { 3: 0.05, 9: 0.05 };
+let pulseOn = false, pulseStyle = 'straight', pulseMidi = 40, nextStep = 0, step = 0;
+function setPulseStyle(style) { pulseStyle = style; step = 0; nextStep = 0; }
 function schedulePulse() {
-  if (!pulseOn || !pad) return;
-  const stepDur = 60 / BPM / 2;
+  if (!pulseOn) return;
+  const swing = pulseStyle === 'swing';
+  const stepDur = swing ? 60 / SWING_BPM / 3 : 60 / BPM / 2;
   if (nextStep < ac.currentTime) nextStep = ac.currentTime + 0.05;
   while (nextStep < ac.currentTime + 0.15) {
-    const p = PATTERN[step % PATTERN.length];
-    if (p) pluck(pad.midi + p[0], nextStep, p[1]);
+    if (swing) {
+      const k = step % 12;
+      // the bassist plays 1, or the chord's root while a voiced chord is falling
+      const bm = (piece && piece.rootMidi != null) ? piece.rootMidi : pulseMidi;
+      if (k === 0) bass(bm, nextStep, 1);
+      else if (k === 6) bass(bm, nextStep, 0.85);
+      else if (k === 11 && Math.random() < 0.35) bass(bm + 12, nextStep, 0.35); // swung pickup
+      if (RIDE[k]) cymbal(nextStep, RIDE[k], 6500, 0.45);
+      if (CHICK[k]) cymbal(nextStep, CHICK[k], 9000, 0.05);
+    } else {
+      const p = PATTERN[step % PATTERN.length];
+      if (p) pluck(pulseMidi + p[0], nextStep, p[1]);
+    }
     nextStep += stepDur; step++;
   }
 }
@@ -213,6 +315,43 @@ function pluck(midi, t, vel) {
   const g2 = ac.createGain(); g2.gain.setValueAtTime(0.5, t); g2.gain.exponentialRampToValueAtTime(0.01, t + 0.12);
   o.connect(g); o2.connect(g2); g2.connect(g); g.connect(droneBus);
   o.start(t); o2.start(t); o.stop(t + 0.6); o2.stop(t + 0.6);
+}
+
+// Upright-ish bass note: sine with octave partials only, so it implies nothing but 1
+function bass(midi, t, vel, bus = droneBus, len = 0.9) {
+  const f = mtof(midi);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5 * vel, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.18 * vel, t + 0.15);
+  g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  [[f, 1], [f * 2, 0.55], [f * 4, 0.12]].forEach(([fr, a]) => {
+    const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = fr;
+    const og = ac.createGain(); og.gain.value = a; o.connect(og); og.connect(g);
+    o.start(t); o.stop(t + len + 0.1);
+  });
+  g.connect(bus);
+}
+// a chord, with its root (if given) played low by the bass
+function soundChord(midis, root, delay = 0.02) {
+  if (!ac) return;
+  if (root != null) bass(root, ac.currentTime + delay, 1, notesBus, 1.8);
+  playChord(midis, delay);
+}
+// the chord root (any MIDI note of that pitch) moved to the bass register, at least an octave below the voicing
+function rootBelow(pc, lowest) {
+  let m = 31 + ((pc - 31) % 12 + 12) % 12;      // G1..F#2
+  if (lowest - m < 12 && m - 12 >= 24) m -= 12;
+  return m;
+}
+// Unpitched cymbal: filtered noise burst
+function cymbal(t, vel, hp, dur) {
+  const src = ac.createBufferSource(); src.buffer = noiseBuf;
+  const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+  src.connect(f); f.connect(g); g.connect(droneBus);
+  src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
 }
 
 // Falling-note voice: a soft electric-piano-like tone
@@ -230,15 +369,28 @@ function playTone(midi, t, vel = 1) {
 }
 const GAP = 0.3; // delay between cluster notes
 const KEY_EVERY = 10; // pieces per key before the key changes automatically
-function playSeq(midis, delay = 0.02) {
+function playSeq(midis, delay = 0.02, gap = GAP) {
   if (!ac) return;
   const t = ac.currentTime + delay;
-  midis.forEach((m, i) => playTone(m, t + i * GAP));
+  midis.forEach((m, i) => playTone(m, t + i * gap));
+}
+// all notes together, with a tiny roll
+function playChord(midis, delay = 0.02, vel = 0.6) {
+  if (!ac) return;
+  const t = ac.currentTime + delay;
+  midis.forEach((m, i) => playTone(m, t + i * 0.015, vel));
+}
+// I – IV – V7 – I in the current key, to establish it
+function playCadence(delay = 0.3) {
+  const b = S.rowBase;
+  [[0, 4, 7, 12], [0, 5, 9, 12], [-1, 2, 5, 7], [0, 4, 7, 12]]
+    .forEach((ch, i) => playChord(ch.map(x => b + x), delay + i * 0.75, 0.5));
 }
 
 // ---------- Game state ----------
 const S = {
   mode: 'menu',          // 'menu' | 'playing'
+  track: 'melody',       // 'melody' | 'chords'
   paused: false,
   level: 0, progress: 0, score: 0, streak: 0,
   rowBase: 52,           // MIDI note of column 0 (the low 1)
@@ -247,6 +399,9 @@ const S = {
   sinceKey: 0,          // pieces landed in the current key
 };
 let piece = null, fb = null, pendingLevelUp = false;
+const curLevels = () => TRACKS[S.track];
+const isChords = () => S.track === 'chords';
+const keyWait = () => isChords() ? 5 : 3;   // seconds to absorb a new key
 
 const rand = arr => arr[Math.floor(Math.random() * arr.length)];
 function weightedPick(arr, wf) {
@@ -281,59 +436,104 @@ function makeShape(lv) {
   return { d0: 0, offs: [0] };
 }
 
+function makeChord(lv) {
+  const ch = weightedPick(lv.chords, c =>
+    (0.6 + 2.5 * (stats.chordErr[c.id] ?? 0.3)) * (lv.boost && lv.boost.includes(c) ? 2 : 1));
+  let tones = QUAL[ch.q].iv, voicing = null;
+  if (lv.voicing) {
+    const style = lv.voicing === 'any' ? rand(['shell', 'rootless']) : lv.voicing;
+    const [sfx, vname, iv] = rand(voicingsFor(ch, style));
+    voicing = { sfx, vname };
+    tones = iv;
+  }
+  return { d0: (ch.root + tones[0]) % 12, offs: tones.map(t => t - tones[0]), chord: ch, voicing };
+}
+// pitch-class set of a group whose leftmost note is at column/degree `start`
+const pcSet = (start, offs) => offs.map(o => (start + o) % 12).sort((a, b) => a - b).join(',');
+
 function fallTime(size) {
-  const lv = LEVELS[S.level];
-  return lv.fall * Math.max(0.42, 1 - 0.035 * S.streak) + 0.7 * (size - 1);
+  const lv = curLevels()[S.level];
+  const base = lv.fall * Math.max(0.42, 1 - 0.035 * S.streak);
+  return lv.chords ? base : base + 0.7 * (size - 1);
 }
 
 function spawn() {
-  const { d0, offs } = makeShape(LEVELS[S.level]);
+  const lv = curLevels()[S.level];
+  const shape = lv.chords ? makeChord(lv) : makeShape(lv);
+  const { d0, offs } = shape;
   const span = offs[offs.length - 1];
   const valid = [];
   for (let c = 0; c + span < NCOLS; c++) if (c % 12 === d0) valid.push(c);
   const startCol = Math.floor(Math.random() * (NCOLS - span));
+  const soundCol = rand(valid);
   piece = {
-    d0, offs, span, soundCol: rand(valid),
+    d0, offs, span, soundCol,
     x: startCol, target: startCol, y: 0, dur: fallTime(offs.length),
-    dropping: false, dropAt: null,
+    dropping: false, dropAt: null, chord: shape.chord || null, voicing: shape.voicing || null,
+    rootMidi: shape.voicing ? rootBelow(S.rowBase + shape.chord.root, S.rowBase + soundCol) : null,
   };
-  replayPiece();
+  replayPiece(true);
 }
 function pieceMidis(col) { return piece.offs.map(o => S.rowBase + col + o); }
-function replayPiece() { if (piece) playSeq(pieceMidis(piece.soundCol)); }
+function replayPiece(first = false) {
+  if (!piece) return;
+  const m = pieceMidis(piece.soundCol);
+  if (!piece.chord) playSeq(m);
+  else if (first) soundChord(m, piece.rootMidi);
+  else { playSeq(m, 0.02, 0.18); soundChord(m, piece.rootMidi, 0.02 + m.length * 0.18 + 0.2); }
+}
 
 function land() {
   const c = piece.target;
-  const ok = ((c % 12) === piece.d0);
+  const target = pcSet(piece.d0, piece.offs);
+  const ok = pcSet(c, piece.offs) === target;   // symmetric chords (°7) can fit in several places
   const cols = piece.offs.map(o => c + o);
   const n = piece.offs.length;
+  const ch = piece.chord;
 
-  piece.offs.forEach(o => {
-    const d = (piece.d0 + o) % 12, ans = (c + o) % 12;
-    stats.err[d] = stats.err[d] * 0.85 + (ok ? 0 : 0.15);
-    if (!ok) { const k = d + '>' + ans; stats.conf[k] = (stats.conf[k] || 0) + 1; }
-  });
+  if (ch) {
+    stats.chordErr[ch.id] = (stats.chordErr[ch.id] ?? 0.3) * 0.85 + (ok ? 0 : 0.15);
+  } else {
+    piece.offs.forEach(o => {
+      const d = (piece.d0 + o) % 12, ans = (c + o) % 12;
+      stats.err[d] = stats.err[d] * 0.85 + (ok ? 0 : 0.15);
+      if (!ok) { const k = d + '>' + ans; stats.conf[k] = (stats.conf[k] || 0) + 1; }
+    });
+  }
+  const vc = piece.voicing;
+  const nameOf = root => chordName(root, ch.q, vc ? vc.sfx : undefined);
+  const fullName = ch ? (ch.name === chordName(ch.root, ch.q) ? nameOf(ch.root) : ch.name) +
+    (ch.fn ? '  (' + ch.fn + ')' : '') + (vc ? '  · ' + vc.vname : '') : '';
+  // root (pitch class) implied by placing the voicing at column x
+  const rootAt = x => (((ch.root + x - piece.d0) % 12) + 12) % 12;
 
   if (ok) {
     const timeBonus = 1 + (piece.dropAt != null ? (1 - piece.dropAt) : 0);
     S.score += Math.round(10 * n * (S.level + 1) * (1 + 0.1 * Math.min(S.streak, 20)) * timeBonus);
     S.streak++; S.progress++;
     if (S.score > stats.best) stats.best = S.score;
-    playSeq(cols.map(cc => S.rowBase + cc));
-    fb = { ok, cols, start: S.gt, until: S.gt + 0.5 + n * GAP, offs: piece.offs };
-    if (S.progress >= LEVELS[S.level].goal && S.level < LEVELS.length - 1) pendingLevelUp = true;
+    const midis = cols.map(cc => S.rowBase + cc);
+    const root = vc ? rootBelow(S.rowBase + ch.root, midis[0]) : null;
+    if (ch) soundChord(midis, root); else playSeq(midis);
+    fb = { ok, cols, chord: ch, title: fullName, root, start: S.gt, until: S.gt + (ch ? 1.6 : 0.5 + n * GAP), offs: piece.offs };
+    if (S.progress >= curLevels()[S.level].goal && S.level < curLevels().length - 1) pendingLevelUp = true;
   } else {
     S.streak = 0;
     // nearest correct position to where it landed
     let best = null;
     for (let cc = 0; cc + piece.span < NCOLS; cc++)
-      if (cc % 12 === piece.d0 && (best === null || Math.abs(cc - c) < Math.abs(best - c))) best = cc;
+      if (pcSet(cc, piece.offs) === target && (best === null || Math.abs(cc - c) < Math.abs(best - c))) best = cc;
     const correct = piece.offs.map(o => best + o);
     const yours = cols.map(cc => S.rowBase + cc), right = correct.map(cc => S.rowBase + cc);
-    const reveal = n * GAP + 0.5;
-    playSeq(yours);
-    playSeq(right, reveal);
-    fb = { ok, cols, correct, yours, right, start: S.gt, revealAt: S.gt + reveal, until: S.gt + reveal * 2 + 1.1, offs: piece.offs };
+    const reveal = ch ? 1.2 : n * GAP + 0.5;
+    // what chord you actually placed: same quality and voicing, shifted root
+    const yourRoot = vc ? rootBelow(S.rowBase + rootAt(c), yours[0]) : null;
+    const rightRoot = vc ? rootBelow(S.rowBase + ch.root, right[0]) : null;
+    if (ch) { soundChord(yours, yourRoot); soundChord(right, rightRoot, reveal); }
+    else { playSeq(yours); playSeq(right, reveal); }
+    const yourTitle = ch ? nameOf(rootAt(c)) : '';
+    fb = { ok, cols, correct, yours, right, yourRoot, rightRoot, chord: ch, title: yourTitle, rightTitle: fullName,
+           start: S.gt, revealAt: S.gt + reveal, until: S.gt + reveal * 2 + 1.1, offs: piece.offs };
   }
   saveStats();
   S.sinceKey++;
@@ -347,13 +547,13 @@ function afterFeedback() {
     pendingLevelUp = false;
     S.level++; S.progress = 0;
     newKey();
-    toast('Level ' + (S.level + 1) + ': ' + LEVELS[S.level].name, 'New key. Listen to the drone for a moment.');
-    S.waitUntil = S.gt + 3.5;
+    toast('Level ' + (S.level + 1) + ': ' + curLevels()[S.level].name, isChords() ? 'New key. Listen to the cadence.' : 'New key. Listen to the drone for a moment.');
+    S.waitUntil = S.gt + keyWait() + 0.5;
     updateHud();
   } else if (S.sinceKey >= KEY_EVERY) {
     newKey();
-    toast('New key', 'Listen to the new 1.');
-    S.waitUntil = S.gt + 3;
+    toast('New key', isChords() ? 'Listen to the cadence.' : 'Listen to the new 1.');
+    S.waitUntil = S.gt + keyWait();
   } else {
     S.waitUntil = S.gt + 0.35;
   }
@@ -364,20 +564,27 @@ function newKey() {
   do { base = 48 + Math.floor(Math.random() * 12); } while (base === S.rowBase);
   S.rowBase = base;
   S.sinceKey = 0;
-  if (ac) startDrone(base - 12);
+  pulseMidi = base - 12;
+  if (ac && isChords()) { stopDrone(); playCadence(1.2); }
+  else if (ac) startDrone(base - 12);
 }
 
-function startGame(level) {
+function startGame(track, level) {
   initAudio();
   ac.resume();
+  S.track = track;
+  setPulseStyle(track === 'chords' ? 'swing' : 'straight');
+  applyDroneVol();
+  $('droneLabel').textContent = track === 'chords' ? 'Rhythm' : 'Drone';
+  $('cadBtn').classList.toggle('hidden', track !== 'chords');
   S.level = level; S.progress = 0; S.score = 0; S.streak = 0;
   S.paused = false; piece = null; fb = null; pendingLevelUp = false;
   newKey();
   pulseOn = true;
   S.mode = 'playing';
-  S.waitUntil = S.gt + 3;
+  S.waitUntil = S.gt + keyWait();
   $('menu').classList.add('hidden');
-  toast('Level ' + (level + 1) + ': ' + LEVELS[level].name, 'This is note 1. Get to know it.');
+  toast('Level ' + (level + 1) + ': ' + curLevels()[level].name, isChords() ? 'Listen to the cadence: this is the key.' : 'This is note 1. Get to know it.');
   updateHud();
 }
 
@@ -444,7 +651,14 @@ function label(txt, x, y, size, color) {
   g.fillStyle = color; g.font = '600 ' + size + 'px system-ui, sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, x, y);
 }
-function drawGroup(cols, y, fill, stroke, withLabels) {
+function drawGroup(cols, y, fill, stroke, withLabels, title) {
+  if (title) {
+    const size = Math.max(12, Math.min(17, R));
+    g.font = '600 ' + size + 'px system-ui, sans-serif';
+    const half = g.measureText(title).width / 2 + 6;
+    const cx = Math.max(half, Math.min(W - half, (colX(cols[0]) + colX(cols[cols.length - 1])) / 2));
+    label(title, cx, y - R - 12, size, stroke);
+  }
   if (cols.length > 1) {
     g.strokeStyle = stroke; g.lineWidth = 3; g.globalAlpha = 0.5;
     g.beginPath(); g.moveTo(colX(cols[0]), y); g.lineTo(colX(cols[cols.length - 1]), y); g.stroke();
@@ -490,12 +704,13 @@ function draw() {
   // feedback
   if (fb) {
     if (fb.ok) {
-      drawGroup(fb.cols, landY(), '#5fd08a', '#5fd08a', true);
+      drawGroup(fb.cols, landY(), '#5fd08a', '#5fd08a', true, fb.title);
     } else {
       const showRight = S.gt >= fb.revealAt;
       const overlap = showRight && fb.correct[0] <= fb.cols[fb.cols.length - 1] && fb.cols[0] <= fb.correct[fb.correct.length - 1];
-      drawGroup(fb.cols, landY(), '#ff7070', '#ff7070', true);
-      if (showRight) drawGroup(fb.correct, overlap ? landY() - 2.6 * R : landY(), '#5fd08a', '#5fd08a', true);
+      const raise = fb.chord ? 2 * R + 30 : 2.6 * R;
+      drawGroup(fb.cols, landY(), '#ff7070', '#ff7070', true, fb.title);
+      if (showRight) drawGroup(fb.correct, overlap ? landY() - raise : landY(), '#5fd08a', '#5fd08a', true, fb.rightTitle);
     }
   }
   if (S.paused) {
@@ -533,8 +748,15 @@ cv.addEventListener('pointerdown', e => {
 });
 window.addEventListener('keydown', e => {
   if (S.mode !== 'playing') return;
-  if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { setPaused(!S.paused); return; }
-  if (e.key === ' ') { e.preventDefault(); replay(); return; }
+  if (e.key === ' ' || e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
+    e.preventDefault();
+    // a focused button would also react to Space: drop its focus first
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+    if (!e.repeat) setPaused(!S.paused);
+    return;
+  }
+  if (e.key === 'r' || e.key === 'R') { replay(); return; }
+  if ((e.key === 'k' || e.key === 'K') && isChords()) { playCadence(0.05); return; }
   if (S.paused || !piece) return;
   if (e.key === 'ArrowLeft') { e.preventDefault(); piece.target = Math.max(0, piece.target - 1); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); piece.target = Math.min(NCOLS - 1 - piece.span, piece.target + 1); }
@@ -542,6 +764,10 @@ window.addEventListener('keydown', e => {
 });
 function replay() {
   if (piece) replayPiece();
+  else if (fb && fb.chord) {
+    if (fb.ok) soundChord(fb.cols.map(c => S.rowBase + c), fb.root);
+    else { soundChord(fb.yours, fb.yourRoot); soundChord(fb.right, fb.rightRoot, 1.2); }
+  }
   else if (fb && !fb.ok) { playSeq(fb.yours); playSeq(fb.right, fb.yours.length * GAP + 0.5); }
   else if (fb) playSeq(fb.cols.map(c => S.rowBase + c));
 }
@@ -554,8 +780,8 @@ document.addEventListener('visibilitychange', () => {
 // ---------- HUD / menu ----------
 const $ = id => document.getElementById(id);
 function updateHud() {
-  const lv = LEVELS[S.level];
-  $('levelName').textContent = (S.level + 1) + '. ' + lv.name;
+  const lv = curLevels()[S.level];
+  $('levelName').textContent = (isChords() ? 'Chords ' : '') + (S.level + 1) + '. ' + lv.name;
   $('score').textContent = S.score;
   $('streak').textContent = S.streak;
   $('progressBar').style.width = (lv.goal === Infinity ? 100 : Math.min(100, 100 * S.progress / lv.goal)) + '%';
@@ -567,21 +793,24 @@ function toast(title, sub) {
   t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
 }
-LEVELS.forEach((lv, i) => {
-  const b = document.createElement('button');
-  b.innerHTML = '<b>' + (i + 1) + '. ' + lv.name + '</b><span>' + lv.desc + '</span>';
-  b.onclick = () => startGame(i);
-  $('levelList').appendChild(b);
-});
+[['melody', 'melodyList'], ['chords', 'chordList']].forEach(([track, listId]) =>
+  TRACKS[track].forEach((lv, i) => {
+    const b = document.createElement('button');
+    b.innerHTML = '<b>' + (i + 1) + '. ' + lv.name + '</b><span>' + lv.desc + '</span>';
+    b.onclick = () => startGame(track, i);
+    $(listId).appendChild(b);
+  }));
+$('cadBtn').onclick = () => playCadence(0.05);
 $('replayBtn').onclick = () => replay();
 $('pauseBtn').onclick = () => setPaused(!S.paused);
 $('menuBtn').onclick = () => showMenu();
 $('keyBtn').onclick = () => {
   if (S.mode !== 'playing') return;
-  newKey(); piece = null; fb = null; S.streak = 0; S.waitUntil = S.gt + 3;
-  toast('New key', 'Listen to the new 1.'); updateHud();
+  newKey(); piece = null; fb = null; S.streak = 0; S.waitUntil = S.gt + keyWait();
+  toast('New key', isChords() ? 'Listen to the cadence.' : 'Listen to the new 1.'); updateHud();
 };
-$('droneVol').oninput = e => { droneVol = +e.target.value; if (droneBus) droneBus.gain.value = droneVol; };
+function applyDroneVol() { if (droneBus) droneBus.gain.value = droneVol; }
+$('droneVol').oninput = e => { droneVol = +e.target.value; applyDroneVol(); };
 // buttons shouldn't keep focus (Space would re-trigger them)
 document.querySelectorAll('button').forEach(b => b.addEventListener('mouseup', () => b.blur()));
 
