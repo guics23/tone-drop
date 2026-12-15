@@ -61,16 +61,18 @@ arpeggio, then together. Symmetric chords (°7) count as correct anywhere they f
 | 1. Diatonic triads | I ii iii IV V vi vii° | 20 |
 | 2. Diatonic sevenths | I∆7 ii7 iii7 IV∆7 V7 vi7 viiø7 | 20 |
 | 3. Secondary dominants | V7/ii, V7/iii, V7/IV, V7/V, V7/vi + diatonic sevenths | 20 |
-| 4. Borrowed & substitutes | iv7, ♭VII7, ♭VI∆7, ♭III∆7, ♭II7, ♭VI7, ♯ivø7, ♯i°7 + diatonic sevenths | 25 |
-| 5. Shells | 3rd + 7th (3–7 or 7–3) over the root: diatonic sevenths and secondary dominants | 20 |
-| 6. Rootless voicings | A/B forms over the root: ii9, V13, I∆9, I6/9… | 20 |
+| 4. Borrowed & substitutes | iv7, ♭VII7, ♭VI∆7, ♭III∆7, ♭II∆7, ♭II7, ♭VI7, ♯ivø7, ♯i°7 + diatonic sevenths | 25 |
+| 5. Shells | 3rd + 7th (3–7 or 7–3), no root: diatonic sevenths and secondary dominants | 20 |
+| 6. Rootless voicings | A/B forms, no root: ii9, V13, I∆9, I6/9… | 20 |
 | 7. Altered & substitute dominants | 7♭9♭13 into minor chords (V7/ii, V7/iii, V7/vi), subV7, backdoor | 20 |
 | 8. Free play: voicings | Every chord, as a shell or a rootless voicing | — |
 
 From level 5 on, chords come as jazz piano voicings, the way you'd hear them on a record.
-The voicing is what you place; its root is played separately by the bass, at least an octave
-below, and while a voiced chord is falling the groove's bass plays that root instead of 1.
-Labels name the voicing too, e.g. `ii9 · rootless A`, `VI7♭9♭13 (V7/ii) · rootless B`.
+The voicing is what you hear and place: no root is played under it, and the groove's bass
+stays on 1.
+Labels show only the chord symbol, e.g. `ii7`, `♭VII7`, with no function (`V7/ii`, backdoor…),
+and only on levels 1–4, where chords fall in root position. Voicings get no symbol: without
+the root their notes fit more than one chord, so only the scale degrees are shown.
 
 ## Details
 
@@ -80,11 +82,11 @@ Labels name the voicing too, e.g. `ii9 · rootless A`, `VI7♭9♭13 (V7/ii) · 
 - **Volume:** the *Drone* and *Groove* sliders are separate, so the melody track can be
   played over the groove alone (drone at zero), which is harder. The chord track has no
   drone, so only *Groove* is shown there.
-- **Anchors:** after an *outside* piece (a chord with a non-diatonic tone, or a melody
-  cluster with a chromatic note) and before the next one falls, a soft tonic chord is comped
-  on the groove's next beat over a low 1: `1-3-5-7`, `3-5-7-9` or `6-1-3-5`. It is only
-  heard, never placed. While an outside chord falls, the groove's bass stays on 1 instead
-  of playing that chord's root.
+- **Resolutions:** a non-diatonic chord is followed by a chord it resolves to, as in a real
+  tune: `V7/ii → ii7` or `II7`, `♭VII7 → I∆7` or `vi7`, `♯ivø7 → VII7`… The `RESOLUTIONS`
+  table in `index.html` lists them by roman numeral and is meant to be edited. A target is
+  picked at random among those in the level's pool. The automatic key change waits for a
+  pending resolution.
 - **Key changes:** a new random key every 10 pieces (`KEY_EVERY`), at each level-up,
   or with the *New key* button.
 - **Speed:** pieces fall faster as your streak grows; a miss resets it.

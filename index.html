@@ -143,8 +143,8 @@
         <p>A chord falls with all its notes sounding together. Place it so its notes land on the right degrees;
            then you see its name in the key (ii7, V7, ♭VII7…). Each key is set with a I–IV–V7–I cadence:
            press <b>Cadence</b> (or K) to hear it again. Tapping a falling chord plays it as an arpeggio, then together.
-           From level 5 on, chords come as jazz piano voicings (shells, rootless A/B forms) with the root played
-           low by the bass: you place only the voicing.</p>
+           From level 5 on, chords come as jazz piano voicings (shells, rootless A/B forms), with no root
+           in the bass: you hear and place only the voicing.</p>
         <div class="levels" id="chordList"></div>
         <p style="font-size:12px">Headphones help: the drone is low. While paused, tap the bottom row to hear any note against the drone.</p>
       </div>
@@ -198,12 +198,57 @@ const TRIADS    = [C(0, 'maj'), C(2, 'min'), C(4, 'min'), C(5, 'maj'), C(7, 'maj
 const SEVENTHS  = [C(0, 'maj7'), C(2, 'min7'), C(4, 'min7'), C(5, 'maj7'), C(7, 'dom7'), C(9, 'min7'), C(11, 'hdim')];
 const SECONDARY = [C(9, 'dom7', 'V7/ii'), C(11, 'dom7', 'V7/iii'), C(0, 'dom7', 'V7/IV'), C(2, 'dom7', 'V7/V'), C(4, 'dom7', 'V7/vi')];
 const BORROWED  = [C(5, 'min7', 'minor iv'), C(10, 'dom7', 'backdoor'), C(8, 'maj7', 'borrowed'), C(3, 'maj7', 'borrowed'),
-                   C(1, 'dom7', 'subV7'), C(8, 'dom7', 'subV7/V'), C(6, 'hdim'), C(1, 'dim7', 'passing', '♯i°7')];
+                   C(1, 'dom7', 'subV7'), C(8, 'dom7', 'subV7/V'), C(6, 'hdim'), C(1, 'dim7', 'passing', '♯i°7'),
+                   C(1, 'maj7', 'Dameron')];
 
 const SUBS = [C(1, 'dom7', 'subV7'), C(8, 'dom7', 'subV7/V'), C(10, 'dom7', 'backdoor')];
 
+// ---------- Resolutions ----------
+// A chord listed on the left is always followed by one of the chords on its right, picked at
+// random among those in the current level's pool (if none of them is, the next chord is random).
+// Names are roman numerals relative to the key, as the game prints them: upper case for major,
+// lower case for minor; ♭/♯ or b/#; suffixes 7, ∆7 (or maj7), ø7, °7, or none for a triad.
+// A target can be listed here too and resolve in turn (VI7 → II7 → V7).
+const RESOLUTIONS = {
+  // secondary dominants
+  'VI7':   ['ii7', 'II7'],         // V7/ii; or on round the cycle of 5ths (rhythm changes bridge)
+  'VII7':  ['iii7', 'III7'],       // V7/iii; or on round the cycle
+  'I7':    ['IV∆7'],               // V7/IV
+  'II7':   ['V7', 'ii7', '♭II7'],  // V7/V; II7 → ii7 as in Take the A Train; or down to subV7
+  'III7':  ['vi7', 'VI7'],         // V7/vi; or on round the cycle
+  // borrowed and substitutes
+  'iv7':   ['I∆7', '♭VII7'],       // minor iv, alone or as the ii of the backdoor ii–V
+  '♭VII7': ['I∆7', 'vi7'],         // backdoor dominant, or subV7/vi
+  '♭VI∆7': ['V7', '♭VII7', '♭II∆7'],  // or on through the Dameron turnaround
+  '♭II∆7': ['I∆7'],                // end of I∆7 ♭III∆7 ♭VI∆7 ♭II∆7
+  '♭III∆7': ['♭VI∆7', 'ii7'],      // Tadd Dameron turnaround, or back into the ii–V
+  '♭II7':  ['I∆7'],                // subV7
+  '♭VI7':  ['V7', 'I∆7'],          // subV7/V, or straight home
+  '♯ivø7': ['VII7'],               // ♯ivø7 → VII7 → iii, as Stella by Starlight opens
+  '♯i°7':  ['ii7'],                // passing diminished
+};
+
+// Chord names → { root, q }, in every spelling of each root.
+const ROMAN_ALT = { 1: '♯I', 3: '♯II', 6: '♭V', 8: '♯V', 10: '♯VI' };
+const spell = (roman, q) => (QUAL[q].lower ? roman.replace(/[IV]+/, m => m.toLowerCase()) : roman) + QUAL[q].sfx;
+const CHORD_BY_NAME = {};
+for (const q in QUAL) for (let r = 0; r < 12; r++)
+  for (const roman of [ROMAN[r], ROMAN_ALT[r]]) if (roman) CHORD_BY_NAME[spell(roman, q)] = { root: r, q };
+function parseChord(name) {
+  const n = name.trim().replace(/^b/, '♭').replace(/^#/, '♯').replace(/(maj7|\^7)$/, '∆7');
+  const c = CHORD_BY_NAME[n];
+  if (!c) console.warn('RESOLUTIONS: unknown chord name', name);
+  return c && c.root + c.q;
+}
+// chord id → ids of the chords it resolves to
+const RESOLVES_TO = {};
+for (const [from, tos] of Object.entries(RESOLUTIONS)) {
+  const id = parseChord(from);
+  if (id) RESOLVES_TO[id] = tos.map(parseChord).filter(Boolean);
+}
+
 // Jazz piano voicings: [chord suffix, voicing name, semitones above the root, ascending].
-// The root itself is played separately, low, by the bass.
+// The root itself is not played: the bass stays on 1.
 const SHELLS = {
   maj7: [['∆7', 'shell 3–7', [4, 11]], ['∆7', 'shell 7–3', [11, 16]]],
   min7: [['7', 'shell 3–7', [3, 10]],  ['7', 'shell 7–3', [10, 15]]],
@@ -235,9 +280,9 @@ const CHORD_LEVELS = [
   { name: 'Diatonic triads',        desc: 'I ii iii IV V vi vii°',                     chords: TRIADS,   goal: 20, fall: 9 },
   { name: 'Diatonic sevenths',      desc: 'I∆7 ii7 iii7 IV∆7 V7 vi7 viiø7',            chords: SEVENTHS, goal: 20, fall: 10 },
   { name: 'Secondary dominants',    desc: 'V7/ii, V7/V… mixed with diatonic sevenths', chords: [...SEVENTHS, ...SECONDARY], boost: SECONDARY, goal: 20, fall: 10 },
-  { name: 'Borrowed & substitutes', desc: 'iv7, ♭VII7, ♭VI∆7, subV7, passing °7…',     chords: [...SEVENTHS, ...BORROWED],  boost: BORROWED,  goal: 25, fall: 10 },
-  { name: 'Shells',                 desc: '3rd + 7th over the root: diatonic sevenths and secondary dominants', chords: [...SEVENTHS, ...SECONDARY], voicing: 'shell', goal: 20, fall: 10 },
-  { name: 'Rootless voicings',      desc: 'A/B forms over the root: ii9, V13, I∆9, I6/9…', chords: SEVENTHS, voicing: 'rootless', goal: 20, fall: 11 },
+  { name: 'Borrowed & substitutes', desc: 'iv7, ♭VII7, ♭VI∆7, ♭II∆7, subV7, passing °7…',     chords: [...SEVENTHS, ...BORROWED],  boost: BORROWED,  goal: 25, fall: 10 },
+  { name: 'Shells',                 desc: '3rd + 7th, no root: diatonic sevenths and secondary dominants', chords: [...SEVENTHS, ...SECONDARY], voicing: 'shell', goal: 20, fall: 10 },
+  { name: 'Rootless voicings',      desc: 'A/B forms, no root: ii9, V13, I∆9, I6/9…', chords: SEVENTHS, voicing: 'rootless', goal: 20, fall: 11 },
   { name: 'Altered & substitute dominants', desc: '7♭9♭13 into minor chords, subV7, backdoor…', chords: [...SEVENTHS, ...SECONDARY, ...SUBS], boost: [...SECONDARY, ...SUBS], voicing: 'rootless', goal: 20, fall: 11 },
   { name: 'Free play: voicings',    desc: 'Every chord, as a shell or a rootless voicing', chords: [...SEVENTHS, ...SECONDARY, ...BORROWED], voicing: 'any', goal: Infinity, fall: 11 },
 ];
@@ -326,9 +371,7 @@ function schedulePulse() {
   if (nextStep < ac.currentTime) nextStep = ac.currentTime + 0.05;
   while (nextStep < ac.currentTime + 0.15) {
     const k = step % 12;
-    // the bassist plays 1, or the chord's root while a voiced diatonic chord is falling.
-    // An outside chord keeps 1 in the bass: its own root down there would suggest a new key.
-    const bm = (piece && piece.rootMidi != null && !piece.outside) ? piece.rootMidi : pulseMidi;
+    const bm = pulseMidi;   // the bassist always plays 1
     if (k === 0) bass(bm, nextStep, 1);
     else if (k === 6) bass(bm, nextStep, 0.85);
     else if (k === 11 && Math.random() < 0.35) bass(bm + 12, nextStep, 0.35); // swung pickup
@@ -351,18 +394,6 @@ function bass(midi, t, vel, bus = grooveBus, len = 0.9) {
     o.start(t); o.stop(t + len + 0.1);
   });
   g.connect(bus);
-}
-// a chord, with its root (if given) played low by the bass
-function soundChord(midis, root, delay = 0.02) {
-  if (!ac) return;
-  if (root != null) bass(root, ac.currentTime + delay, 1, notesBus, 1.8);
-  playChord(midis, delay);
-}
-// the chord root (any MIDI note of that pitch) moved to the bass register, at least an octave below the voicing
-function rootBelow(pc, lowest) {
-  let m = 31 + ((pc - 31) % 12 + 12) % 12;      // G1..F#2
-  if (lowest - m < 12 && m - 12 >= 24) m -= 12;
-  return m;
 }
 // Unpitched cymbal: filtered noise burst
 function cymbal(t, vel, hp, dur) {
@@ -408,26 +439,6 @@ function playCadence(delay = 0.3) {
     .forEach((ch, i) => playChord(ch.map(x => b + x), delay + i * 0.75, 0.5));
 }
 
-// Outside = brings notes from beyond the key, which can pull the ear towards a new tonic:
-// a chord with a non-diatonic tone (judged on its basic 7th chord, not the voicing's
-// extensions), or a melody cluster with a chromatic note.
-const chordOutside = ch => QUAL[ch.q].iv.some(i => !isDia(ch.root + i));
-const isOutside = p => p.chord ? chordOutside(p.chord) : p.offs.length > 1 && p.offs.some(o => !isDia(p.d0 + o));
-
-// Heard-only anchor: after an outside piece, the "pianist" comps a soft tonic chord over a low 1,
-// on the groove's next beat, before the next piece falls. Returns how long to wait for it (s).
-const ANCHORS = [[0, 4, 7, 11], [4, 7, 11, 14], [-3, 0, 4, 7]];  // 1-3-5-7, 3-5-7-9, 6-1-3-5
-function playAnchor() {
-  if (!ac) return 0;
-  let t = Math.max(nextStep, ac.currentTime + 0.05), k = step;
-  const stepDur = 60 / SWING_BPM / 3;
-  while (k % 3 !== 0) { t += stepDur; k++; }   // next beat
-  const delay = t - ac.currentTime;
-  bass(pulseMidi, t, 0.8, notesBus, 1.6);
-  playChord(rand(ANCHORS).map(x => S.rowBase + x), delay, 0.38);
-  return delay + 1.3;
-}
-
 // ---------- Game state ----------
 const S = {
   mode: 'menu',          // 'menu' | 'playing'
@@ -438,6 +449,7 @@ const S = {
   gt: 0,                 // game clock (seconds, stops while paused)
   waitUntil: 0,
   sinceKey: 0,          // pieces landed in the current key
+  resolveFrom: null,    // id of the last chord, if RESOLUTIONS says what must follow it
 };
 let piece = null, fb = null, pendingLevelUp = false;
 const curLevels = () => TRACKS[S.track];
@@ -478,7 +490,10 @@ function makeShape(lv) {
 }
 
 function makeChord(lv) {
-  const ch = weightedPick(lv.chords, c =>
+  // after a chord with resolutions, the next one is one of them
+  const targets = RESOLVES_TO[S.resolveFrom] || [];
+  const res = lv.chords.filter((c, i, a) => targets.includes(c.id) && a.findIndex(d => d.id === c.id) === i);
+  const ch = res.length ? rand(res) : weightedPick(lv.chords, c =>
     (0.6 + 2.5 * (stats.chordErr[c.id] ?? 0.3)) * (lv.boost && lv.boost.includes(c) ? 2 : 1));
   let tones = QUAL[ch.q].iv, voicing = null;
   if (lv.voicing) {
@@ -511,8 +526,6 @@ function spawn() {
     d0, offs, span, soundCol,
     x: startCol, target: startCol, y: 0, dur: fallTime(offs.length),
     dropping: false, dropAt: null, chord: shape.chord || null, voicing: shape.voicing || null,
-    outside: isOutside(shape),
-    rootMidi: shape.voicing ? rootBelow(S.rowBase + shape.chord.root, S.rowBase + soundCol) : null,
   };
   replayPiece(true);
 }
@@ -521,8 +534,8 @@ function replayPiece(first = false) {
   if (!piece) return;
   const m = pieceMidis(piece.soundCol);
   if (!piece.chord) playSeq(m);
-  else if (first) soundChord(m, piece.rootMidi);
-  else { playSeq(m, 0.02, 0.18); soundChord(m, piece.rootMidi, 0.02 + m.length * 0.18 + 0.2); }
+  else if (first) playChord(m);
+  else { playSeq(m, 0.02, 0.18); playChord(m, 0.02 + m.length * 0.18 + 0.2); }
 }
 
 function land() {
@@ -542,10 +555,11 @@ function land() {
       if (!ok) { const k = d + '>' + ans; stats.conf[k] = (stats.conf[k] || 0) + 1; }
     });
   }
-  const vc = piece.voicing;
-  const nameOf = root => chordName(root, ch.q, vc ? vc.sfx : undefined);
-  const fullName = ch ? (ch.name === chordName(ch.root, ch.q) ? nameOf(ch.root) : ch.name) +
-    (ch.fn ? '  (' + ch.fn + ')' : '') + (vc ? '  · ' + vc.vname : '') : '';
+  // The chord symbol only: no function (V7/ii, backdoor…). Voicings get no label at all:
+  // with no root in the bass their notes fit more than one chord, so only the degrees are shown.
+  const named = ch && !piece.voicing;
+  const nameOf = root => chordName(root, ch.q);
+  const fullName = named ? ch.name : '';
   // root (pitch class) implied by placing the voicing at column x
   const rootAt = x => (((ch.root + x - piece.d0) % 12) + 12) % 12;
 
@@ -555,9 +569,8 @@ function land() {
     S.streak++; S.progress++;
     if (S.score > stats.best) stats.best = S.score;
     const midis = cols.map(cc => S.rowBase + cc);
-    const root = vc ? rootBelow(S.rowBase + ch.root, midis[0]) : null;
-    if (ch) soundChord(midis, root); else playSeq(midis);
-    fb = { ok, cols, chord: ch, title: fullName, root, start: S.gt, until: S.gt + (ch ? 1.6 : 0.5 + n * GAP), offs: piece.offs };
+    if (ch) playChord(midis); else playSeq(midis);
+    fb = { ok, cols, chord: ch, title: fullName, start: S.gt, until: S.gt + (ch ? 1.6 : 0.5 + n * GAP), offs: piece.offs };
     if (S.progress >= curLevels()[S.level].goal && S.level < curLevels().length - 1) pendingLevelUp = true;
   } else {
     S.streak = 0;
@@ -568,24 +581,21 @@ function land() {
     const correct = piece.offs.map(o => best + o);
     const yours = cols.map(cc => S.rowBase + cc), right = correct.map(cc => S.rowBase + cc);
     const reveal = ch ? 1.2 : n * GAP + 0.5;
-    // what chord you actually placed: same quality and voicing, shifted root
-    const yourRoot = vc ? rootBelow(S.rowBase + rootAt(c), yours[0]) : null;
-    const rightRoot = vc ? rootBelow(S.rowBase + ch.root, right[0]) : null;
-    if (ch) { soundChord(yours, yourRoot); soundChord(right, rightRoot, reveal); }
+    if (ch) { playChord(yours); playChord(right, reveal); }
     else { playSeq(yours); playSeq(right, reveal); }
-    const yourTitle = ch ? nameOf(rootAt(c)) : '';
-    fb = { ok, cols, correct, yours, right, yourRoot, rightRoot, chord: ch, title: yourTitle, rightTitle: fullName,
+    // what chord you actually placed: same quality, shifted root
+    const yourTitle = named ? nameOf(rootAt(c)) : '';
+    fb = { ok, cols, correct, yours, right, chord: ch, title: yourTitle, rightTitle: fullName,
            start: S.gt, revealAt: S.gt + reveal, until: S.gt + reveal * 2 + 1.1, offs: piece.offs };
   }
-  fb.outside = piece.outside;
   saveStats();
+  S.resolveFrom = ch && RESOLVES_TO[ch.id] ? ch.id : null;
   S.sinceKey++;
   piece = null;
   updateHud();
 }
 
 function afterFeedback() {
-  const anchor = fb && fb.outside;
   fb = null;
   if (pendingLevelUp) {
     pendingLevelUp = false;
@@ -594,13 +604,13 @@ function afterFeedback() {
     toast('Level ' + (S.level + 1) + ': ' + curLevels()[S.level].name, isChords() ? 'New key. Listen to the cadence.' : 'New key. Listen to the drone for a moment.');
     S.waitUntil = S.gt + keyWait() + 0.5;
     updateHud();
-  } else if (S.sinceKey >= KEY_EVERY) {
+  } else if (S.sinceKey >= KEY_EVERY && (!S.resolveFrom || S.sinceKey >= KEY_EVERY + 4)) {
+    // the automatic key change waits for a pending resolution (but not forever)
     newKey();
     toast('New key', isChords() ? 'Listen to the cadence.' : 'Listen to the new 1.');
     S.waitUntil = S.gt + keyWait();
   } else {
-    // a key change already re-establishes 1 (cadence or drone); otherwise anchor after an outside piece
-    S.waitUntil = S.gt + (anchor ? Math.max(0.35, playAnchor()) : 0.35);
+    S.waitUntil = S.gt + 0.35;
   }
 }
 
@@ -609,6 +619,7 @@ function newKey() {
   do { base = 48 + Math.floor(Math.random() * 12); } while (base === S.rowBase);
   S.rowBase = base;
   S.sinceKey = 0;
+  S.resolveFrom = null;   // a new key starts fresh: nothing left to resolve
   pulseMidi = base - 12;
   if (ac && isChords()) { stopDrone(); playCadence(1.2); }
   else if (ac) startDrone(base - 12);
@@ -827,8 +838,8 @@ window.addEventListener('keydown', e => {
 function replay() {
   if (piece) replayPiece();
   else if (fb && fb.chord) {
-    if (fb.ok) soundChord(fb.cols.map(c => S.rowBase + c), fb.root);
-    else { soundChord(fb.yours, fb.yourRoot); soundChord(fb.right, fb.rightRoot, 1.2); }
+    if (fb.ok) playChord(fb.cols.map(c => S.rowBase + c));
+    else { playChord(fb.yours); playChord(fb.right, 1.2); }
   }
   else if (fb && !fb.ok) { playSeq(fb.yours); playSeq(fb.right, fb.yours.length * GAP + 0.5); }
   else if (fb) playSeq(fb.cols.map(c => S.rowBase + c));
