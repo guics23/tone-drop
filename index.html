@@ -326,8 +326,9 @@ function schedulePulse() {
   if (nextStep < ac.currentTime) nextStep = ac.currentTime + 0.05;
   while (nextStep < ac.currentTime + 0.15) {
     const k = step % 12;
-    // the bassist plays 1, or the chord's root while a voiced chord is falling
-    const bm = (piece && piece.rootMidi != null) ? piece.rootMidi : pulseMidi;
+    // the bassist plays 1, or the chord's root while a voiced diatonic chord is falling.
+    // An outside chord keeps 1 in the bass: its own root down there would suggest a new key.
+    const bm = (piece && piece.rootMidi != null && !piece.outside) ? piece.rootMidi : pulseMidi;
     if (k === 0) bass(bm, nextStep, 1);
     else if (k === 6) bass(bm, nextStep, 0.85);
     else if (k === 11 && Math.random() < 0.35) bass(bm + 12, nextStep, 0.35); // swung pickup
@@ -405,6 +406,26 @@ function playCadence(delay = 0.3) {
   const b = S.rowBase;
   [[0, 4, 7, 12], [0, 5, 9, 12], [-1, 2, 5, 7], [0, 4, 7, 12]]
     .forEach((ch, i) => playChord(ch.map(x => b + x), delay + i * 0.75, 0.5));
+}
+
+// Outside = brings notes from beyond the key, which can pull the ear towards a new tonic:
+// a chord with a non-diatonic tone (judged on its basic 7th chord, not the voicing's
+// extensions), or a melody cluster with a chromatic note.
+const chordOutside = ch => QUAL[ch.q].iv.some(i => !isDia(ch.root + i));
+const isOutside = p => p.chord ? chordOutside(p.chord) : p.offs.length > 1 && p.offs.some(o => !isDia(p.d0 + o));
+
+// Heard-only anchor: after an outside piece, the "pianist" comps a soft tonic chord over a low 1,
+// on the groove's next beat, before the next piece falls. Returns how long to wait for it (s).
+const ANCHORS = [[0, 4, 7, 11], [4, 7, 11, 14], [-3, 0, 4, 7]];  // 1-3-5-7, 3-5-7-9, 6-1-3-5
+function playAnchor() {
+  if (!ac) return 0;
+  let t = Math.max(nextStep, ac.currentTime + 0.05), k = step;
+  const stepDur = 60 / SWING_BPM / 3;
+  while (k % 3 !== 0) { t += stepDur; k++; }   // next beat
+  const delay = t - ac.currentTime;
+  bass(pulseMidi, t, 0.8, notesBus, 1.6);
+  playChord(rand(ANCHORS).map(x => S.rowBase + x), delay, 0.38);
+  return delay + 1.3;
 }
 
 // ---------- Game state ----------
@@ -490,6 +511,7 @@ function spawn() {
     d0, offs, span, soundCol,
     x: startCol, target: startCol, y: 0, dur: fallTime(offs.length),
     dropping: false, dropAt: null, chord: shape.chord || null, voicing: shape.voicing || null,
+    outside: isOutside(shape),
     rootMidi: shape.voicing ? rootBelow(S.rowBase + shape.chord.root, S.rowBase + soundCol) : null,
   };
   replayPiece(true);
@@ -555,6 +577,7 @@ function land() {
     fb = { ok, cols, correct, yours, right, yourRoot, rightRoot, chord: ch, title: yourTitle, rightTitle: fullName,
            start: S.gt, revealAt: S.gt + reveal, until: S.gt + reveal * 2 + 1.1, offs: piece.offs };
   }
+  fb.outside = piece.outside;
   saveStats();
   S.sinceKey++;
   piece = null;
@@ -562,6 +585,7 @@ function land() {
 }
 
 function afterFeedback() {
+  const anchor = fb && fb.outside;
   fb = null;
   if (pendingLevelUp) {
     pendingLevelUp = false;
@@ -575,7 +599,8 @@ function afterFeedback() {
     toast('New key', isChords() ? 'Listen to the cadence.' : 'Listen to the new 1.');
     S.waitUntil = S.gt + keyWait();
   } else {
-    S.waitUntil = S.gt + 0.35;
+    // a key change already re-establishes 1 (cadence or drone); otherwise anchor after an outside piece
+    S.waitUntil = S.gt + (anchor ? Math.max(0.35, playAnchor()) : 0.35);
   }
 }
 

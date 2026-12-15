@@ -80,6 +80,11 @@ Labels name the voicing too, e.g. `ii9 · rootless A`, `VI7♭9♭13 (V7/ii) · 
 - **Volume:** the *Drone* and *Groove* sliders are separate, so the melody track can be
   played over the groove alone (drone at zero), which is harder. The chord track has no
   drone, so only *Groove* is shown there.
+- **Anchors:** after an *outside* piece (a chord with a non-diatonic tone, or a melody
+  cluster with a chromatic note) and before the next one falls, a soft tonic chord is comped
+  on the groove's next beat over a low 1: `1-3-5-7`, `3-5-7-9` or `6-1-3-5`. It is only
+  heard, never placed. While an outside chord falls, the groove's bass stays on 1 instead
+  of playing that chord's root.
 - **Key changes:** a new random key every 10 pieces (`KEY_EVERY`), at each level-up,
   or with the *New key* button.
 - **Speed:** pieces fall faster as your streak grows; a miss resets it.
