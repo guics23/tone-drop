@@ -26,7 +26,10 @@ A correct landing turns green and plays again. A miss plays your placement (red)
 and then the correct one (green), labeled, so you can compare the two sounds.
 Misses don't pile up; they just disappear.
 
-On phones, play in landscape.
+On phones, play in landscape. Starting a level goes fullscreen to hide the browser bar
+(Android; on iPhone, add the page to the home screen instead). On short screens the top bar
+slims down and the volume sliders, *New key* and *Menu* move into the ⚙ panel, which pauses
+the game while it is open.
 
 ## Melody levels
 
@@ -71,8 +74,12 @@ Labels name the voicing too, e.g. `ii9 · rootless A`, `VI7♭9♭13 (V7/ii) · 
 
 ## Details
 
-- **Drone:** pure sine tones on octaves of 1 only, with a soft rhythmic pulse on 1,
-  so no other scale degree is implied.
+- **Drone:** pure sine tones on octaves of 1 only, under the same slow swing groove as
+  the chord track (bass on 1, unpitched ride and hi-hat), so no other scale degree is
+  implied. The groove stops while the game is paused and restarts on beat 1.
+- **Volume:** the *Drone* and *Groove* sliders are separate, so the melody track can be
+  played over the groove alone (drone at zero), which is harder. The chord track has no
+  drone, so only *Groove* is shown there.
 - **Key changes:** a new random key every 10 pieces (`KEY_EVERY`), at each level-up,
   or with the *New key* button.
 - **Speed:** pieces fall faster as your streak grows; a miss resets it.
